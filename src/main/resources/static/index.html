@@ -2,80 +2,108 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Business Profit & Tax Calculator</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Business Profit & Tax Report Generator</title>
     <style>
-        body { font-family: Arial, sans-serif; background: #f4f6f9; display: flex; justify-content: center; gap: 25px; padding: 40px 20px; flex-wrap: wrap; }
-        .card { background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 380px; }
-        h2 { margin-top: 0; color: #1e293b; font-size: 20px; border-bottom: 2px solid #f1f5f9; padding-bottom: 10px; }
-        label { display: block; margin-top: 15px; font-weight: bold; color: #475569; font-size: 14px; }
-        input, select { width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
-        button { width: 100%; margin-top: 22px; padding: 12px; background: #2563eb; color: white; border: none; border-radius: 6px; font-size: 15px; font-weight: bold; cursor: pointer; }
-        button:hover { background: #1d4ed8; }
-        .btn-green { background: #16a34a; }
-        .btn-green:hover { background: #15803d; }
-        .hint { font-size: 12px; color: #64748b; margin-top: 8px; line-height: 1.4; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f4f7f9; margin: 0; padding: 30px; color: #333; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .header h1 { color: #1a252f; margin-bottom: 5px; }
+        .header p { color: #5c6bc0; font-weight: 600; margin-top: 0; }
+        .container { display: flex; flex-wrap: wrap; gap: 25px; justify-content: center; max-width: 1000px; margin: 0 auto; }
+        .card { background: #fff; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); flex: 1; min-width: 320px; }
+        .card h2 { margin-top: 0; color: #2c3e50; border-bottom: 2px solid #eef2f7; padding-bottom: 10px; font-size: 1.3em; }
+        .badge-free { background: #e8f5e9; color: #2e7d32; padding: 3px 8px; border-radius: 6px; font-size: 0.75em; vertical-align: middle; }
+        .badge-pro { background: #fff3e0; color: #ef6c00; padding: 3px 8px; border-radius: 6px; font-size: 0.75em; vertical-align: middle; }
+        label { display: block; margin-top: 15px; font-weight: 600; font-size: 0.9em; color: #444; }
+        input, select { width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #ccd6e0; border-radius: 6px; box-sizing: border-box; font-size: 1em; }
+        button { width: 100%; padding: 12px; margin-top: 20px; border: none; border-radius: 6px; font-size: 1em; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .btn-blue { background: #2980b9; color: white; }
+        .btn-blue:hover { background: #1f6391; }
+        .btn-green { background: #27ae60; color: white; }
+        .btn-green:hover { background: #1e8449; }
+        .btn-buy { display: block; text-align: center; background: #ff6b00; color: white; text-decoration: none; padding: 11px; border-radius: 6px; font-weight: bold; margin-top: 12px; }
+        .btn-buy:hover { background: #e65100; }
+        .error-box { color: #c62828; background: #ffebee; padding: 10px; border-radius: 6px; margin-top: 12px; display: none; font-size: 0.9em; }
+        .note { font-size: 0.85em; color: #666; margin-top: 10px; }
     </style>
-    <script>
-        function updateMarket(selectId, taxId) {
-            const market = document.getElementById(selectId).value;
-            const taxInput = document.getElementById(taxId);
-            if (market === "USD") taxInput.value = 8;
-            if (market === "EUR") taxInput.value = 19;
-            if (market === "GBP") taxInput.value = 20;
-        }
-    </script>
 </head>
 <body>
-    <!-- KARTICA 1: Rucni unos -->
-    <div class="card">
-        <h2>Single Profit Report</h2>
-        <form action="/calculate" method="get">
-            <label>Company / Client Name:</label>
-            <input type="text" name="company" placeholder="e.g. Acme Corp LLC" required>
-
-            <label>Market & Currency:</label>
-            <select id="market1" name="currency" onchange="updateMarket('market1', 'tax1')">
-                <option value="USD">United States (USD $)</option>
-                <option value="EUR">Germany / EU (EUR €)</option>
-                <option value="GBP">United Kingdom (GBP £)</option>
-            </select>
-
-            <label>Total Revenue:</label>
-            <input type="number" step="0.01" name="revenue" value="5000" required>
-
-            <label>Total Expenses:</label>
-            <input type="number" step="0.01" name="expenses" value="1200" required>
-
-            <label>Tax Rate (%):</label>
-            <input type="number" step="0.1" id="tax1" name="taxPercent" value="8" required>
-
-            <button type="submit">Generate Report</button>
-        </form>
+    <div class="header">
+        <h1>Business Profit & Tax Report Generator</h1>
+        <p>Instant Financial PDF Reports for US, Germany & UK Markets</p>
     </div>
 
-    <!-- KARTICA 2: Masovna obrada CSV fajla -->
-    <div class="card">
-        <h2>Bulk CSV File Processor</h2>
-        <form action="/upload-csv" method="post" enctype="multipart/form-data">
-            <label>Company / Store Name:</label>
-            <input type="text" name="company" placeholder="e.g. Berlin E-Commerce GmbH" required>
+    <div class="container">
+        <div class="card">
+            <h2>Single Profit Report <span class="badge-free">FREE</span></h2>
+            <form action="/generate-pdf" method="get" target="_blank">
+                <label>Market & Currency Region</label>
+                <select name="market">
+                    <option value="US">United States ($ USD - 8% Tax)</option>
+                    <option value="DE">Germany (€ EUR - 19% MwSt)</option>
+                    <option value="UK">United Kingdom (£ GBP - 20% VAT)</option>
+                </select>
+                <label>Item / Project Name</label>
+                <input type="text" name="itemName" placeholder="e.g. Consulting Services" required>
+                <label>Total Revenue</label>
+                <input type="number" step="0.01" name="revenue" placeholder="e.g. 5000" required>
+                <label>Total Expenses</label>
+                <input type="number" step="0.01" name="cost" placeholder="e.g. 1200" required>
+                <button type="submit" class="btn-blue">Download Single PDF Report</button>
+            </form>
+        </div>
 
-            <label>Market & Currency:</label>
-            <select id="market2" name="currency" onchange="updateMarket('market2', 'tax2')">
-                <option value="USD">United States (USD $)</option>
-                <option value="EUR" selected>Germany / EU (EUR €)</option>
-                <option value="GBP">United Kingdom (GBP £)</option>
-            </select>
+        <div class="card">
+            <h2>Bulk CSV File Processor <span class="badge-pro">PRO</span></h2>
+            <form id="csvForm">
+                <label>Pro License Key</label>
+                <input type="text" id="licenseKey" name="licenseKey" placeholder="Paste your Gumroad License Key" required>
 
-            <label>Tax Rate (%):</label>
-            <input type="number" step="0.1" id="tax2" name="taxPercent" value="19" required>
+                <label>Market & Currency Region</label>
+                <select id="csvMarket" name="market">
+                    <option value="US">United States ($ USD - 8% Tax)</option>
+                    <option value="DE">Germany (€ EUR - 19% MwSt)</option>
+                    <option value="UK">United Kingdom (£ GBP - 20% VAT)</option>
+                </select>
 
-            <label>Upload Sales CSV File:</label>
-            <input type="file" name="file" accept=".csv" required>
-            <div class="hint">Format: <b>Item, Revenue, Expenses</b><br><a href="/sample-csv">Download sample CSV file to test</a></div>
+                <label>Upload CSV File (Columns: Item, Revenue, Cost)</label>
+                <input type="file" id="csvFile" name="file" accept=".csv" required>
 
-            <button type="submit" class="btn-green">Process CSV & Generate Report</button>
-        </form>
+                <button type="submit" class="btn-green">Generate Bulk PDF Report</button>
+                <div id="errorBox" class="error-box"></div>
+            </form>
+
+            <a href="https://centar.gumroad.com"/l/tphkbv target="_blank" class="btn-buy">Buy Pro License Key ($29 - Lifetime)</a>
+            <p class="note">Need a license? Click above to purchase on Gumroad and get your key instantly.</p>
+        </div>
     </div>
+
+    <script>
+        document.getElementById('csvForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const errorBox = document.getElementById('errorBox');
+            errorBox.style.display = 'none';
+
+            const formData = new FormData(this);
+            const response = await fetch('/upload-csv', { method: 'POST', body: formData });
+
+            if (response.ok) {
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'Bulk_Profit_Report.pdf';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+            } else {
+                const text = await response.text();
+                errorBox.textContent = text || 'Invalid License Key. Please buy a valid key.';
+                errorBox.style.display = 'block';
+            }
+        });
+    </script>
 </body>
 </html>
+
+
