@@ -1,9 +1,16 @@
 package com.profittool.report_generator;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
+import java.util.Locale;
+
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -13,128 +20,209 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.lowagie.text.Document;
+import com.lowagie.text.Font;
+import com.lowagie.text.FontFactory;
+import com.lowagie.text.Paragraph;
+import com.lowagie.text.pdf.PdfPTable;
+import com.lowagie.text.pdf.PdfWriter;
+
 @RestController
 public class ProfitController {
 
-    private String getSymbol(String currency) {
-        if ("EUR".equals(currency)) return "€";
-        if ("GBP".equals(currency)) return "£";
-        return "$";
+    private static final String GUMROAD_PRODUCT_ID = "PqJTr65pghwUXoXFDM8UKw==";
+
+    private boolean isLicenseValid(String licenseKey) {
+        if (licenseKey == null || licenseKey.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            String form = "product_id=" + URLEncoder.encode(GUMROAD_PRODUCT_ID, StandardCharsets.UTF_8)
+                    + "&license_key=" + URLEncoder.encode(licenseKey.trim(), StandardCharsets.UTF_8);
+
+            String verifyUrl = "https:api//gumroad.com" + "/v2/licenses/verify";
+
+            HttpClient client = HttpClient.newHttpClient();
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(verifyUrl))
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(HttpRequest.BodyPublishers.ofString(form))
+                    .build();
+
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            String body = response.body();
+            return body != null && body.contains("\"success\":true") && !body.contains("\"refunded\":true");
+        } catch (Exception e) {
+            return false;
+        }
     }
 
-    @GetMapping("/calculate")
-    public String calculateProfit(
-            @RequestParam(defaultValue = "My Business") String company,
-            @RequestParam(defaultValue = "USD") String currency,
-            @RequestParam(defaultValue = "1000") double revenue,
-            @RequestParam(defaultValue = "350") double expenses,
-            @RequestParam(defaultValue = "8") double taxPercent) {
+    @GetMapping("/generate-pdf")
+    public ResponseEntity<byte[]> generateSinglePdf(
+            @RequestParam String itemName,
+            @RequestParam double revenue,
+            @RequestParam double cost,
+            @RequestParam(defaultValue = "US") String market) {
 
-        return buildReportHtml(company, currency, revenue, expenses, taxPercent, "");
-    }
+        try {
+            String symbol = "$";
+            double taxRate = 0.08;
+            String marketLabel = "United States (8% Sales Tax)";
 
-    @GetMapping("/sample-csv")
-    public ResponseEntity<byte[]> downloadSampleCsv() {
-        String csvContent = "Item,Revenue,Expenses\n" +
-                            "Order #1001 - Software License,1200.00,150.00\n" +
-                            "Order #1002 - Consulting Service,2500.00,400.00\n" +
-                            "Order #1003 - Cloud Hosting Plan,850.00,220.00\n" +
-                            "Order #1004 - Annual Subscription,1900.00,310.00\n";
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=sales_sample.csv")
-                .contentType(MediaType.TEXT_PLAIN)
-                .body(csvContent.getBytes(StandardCharsets.UTF_8));
+            if ("DE".equalsIgnoreCase(market)) {
+                symbol = "€";
+                taxRate = 0.19;
+                marketLabel = "Germany (19% MwSt)";
+            } else if ("UK".equalsIgnoreCase(market)) {
+                symbol = "£";
+                taxRate = 0.20;
+                marketLabel = "United Kingdom (20% VAT)";
+            }
+
+            double grossProfit = revenue - cost;
+            double taxAmount = grossProfit > 0 ? grossProfit * taxRate : 0;
+            double netProfit = grossProfit - taxAmount;
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            Document document = new Document();
+            PdfWriter.getInstance(document, out);
+            document.open();
+
+            Font titleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 18);
+            Font boldFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12);
+            Font normalFont = FontFactory.getFont(FontFactory.HELVETICA, 12);
+
+            document.add(new Paragraph("Profit & Tax Financial Report", titleFont));
+            document.add(new Paragraph("Market Region: " + marketLabel, normalFont));
+            document.add(new Paragraph(" "));
+
+            PdfPTable table = new PdfPTable(2);
+            table.setWidthPercentage(100);
+            table.addCell(new Paragraph("Item / Project Name", boldFont));
+            table.addCell(new Paragraph(itemName, normalFont));
+            table.addCell(new Paragraph("Total Revenue", boldFont));
+            table.addCell(new Paragraph(symbol + String.format(Locale.US, "%.2f", revenue), normalFont));
+            table.addCell(new Paragraph("Total Expenses", boldFont));
+            table.addCell(new Paragraph(symbol + String.format(Locale.US, "%.2f", cost), normalFont));
+            table.addCell(new Paragraph("Gross Profit", boldFont));
+            table.addCell(new Paragraph(symbol + String.format(Locale.US, "%.2f", grossProfit), normalFont));
+            table.addCell(new Paragraph("Estimated Tax", boldFont));
+            table.addCell(new Paragraph(symbol + String.format(Locale.US, "%.2f", taxAmount), normalFont));
+            table.addCell(new Paragraph("Net Profit", boldFont));
+            table.addCell(new Paragraph(symbol + String.format(Locale.US, "%.2f", netProfit), boldFont));
+
+            document.add(table);
+            document.close();
+
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=Profit_Report.pdf")
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .body(out.toByteArray());
+
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().build();
+        }
     }
 
     @PostMapping("/upload-csv")
-    public String uploadCsv(
+    public ResponseEntity<byte[]> generateBulkCsvPdf(
             @RequestParam("file") MultipartFile file,
-            @RequestParam(defaultValue = "My Business") String company,
-            @RequestParam(defaultValue = "EUR") String currency,
-            @RequestParam(defaultValue = "19") double taxPercent) {
+            @RequestParam(defaultValue = "US") String market,
+            @RequestParam(defaultValue = "") String licenseKey) {
 
-        double totalRevenue = 0;
-        double totalExpenses = 0;
-        String symbol = getSymbol(currency);
-        StringBuilder rowsHtml = new StringBuilder();
-
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
-            String line;
-            boolean firstLine = true;
-            while ((line = reader.readLine()) != null) {
-                if (line.trim().isEmpty()) continue;
-                String[] parts = line.split("[,;]");
-                if (firstLine && parts.length > 1 && parts[1].trim().matches(".*[a-zA-Z]+.*")) {
-                    firstLine = false;
-                    continue;
-                }
-                firstLine = false;
-                if (parts.length >= 3) {
-                    String item = parts[0].trim();
-                    double rev = Double.parseDouble(parts[1].trim());
-                    double exp = Double.parseDouble(parts[2].trim());
-                    totalRevenue += rev;
-                    totalExpenses += exp;
-                    rowsHtml.append(String.format(
-                        "<tr><td>%s</td><td>%s%.2f</td><td>%s%.2f</td><td><b>%s%.2f</b></td></tr>",
-                        item, symbol, rev, symbol, exp, symbol, (rev - exp)
-                    ));
-                }
-            }
-        } catch (Exception e) {
-            return "<h2>Error reading CSV file: " + e.getMessage() + "</h2><a href='/'>Go Back</a>";
+        if (!isLicenseValid(licenseKey)) {
+            return ResponseEntity.status(403)
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .body("Invalid or missing Pro License Key. Get your key at https://gumroad.com".getBytes(StandardCharsets.UTF_8));
         }
 
-        String tableSection = "<table style='width:100%; border-collapse:collapse; margin-top:20px; font-size:13px;'>" +
-                "<tr style='background:#f1f5f9; text-align:left;'><th style='padding:8px;'>Item</th><th style='padding:8px;'>Revenue</th><th style='padding:8px;'>Expenses</th><th style='padding:8px;'>Net</th></tr>" +
-                rowsHtml.toString() + "</table>";
+        try {
+            String symbol = "$";
+            double taxRate = 0.08;
+            String marketLabel = "United States (8% Sales Tax)";
 
-        return buildReportHtml(company, currency, totalRevenue, totalExpenses, taxPercent, tableSection);
-    }
+            if ("DE".equalsIgnoreCase(market)) {
+                symbol = "€";
+                taxRate = 0.19;
+                marketLabel = "Germany (19% MwSt)";
+            } else if ("UK".equalsIgnoreCase(market)) {
+                symbol = "£";
+                taxRate = 0.20;
+                marketLabel = "United Kingdom (20% VAT)";
+            }
 
-    private String buildReportHtml(String company, String currency, double revenue, double expenses, double taxPercent, String extraTable) {
-        String symbol = getSymbol(currency);
-        double profitBeforeTax = revenue - expenses;
-        double taxAmount = profitBeforeTax > 0 ? profitBeforeTax * (taxPercent / 100) : 0;
-        double netProfit = profitBeforeTax - taxAmount;
-        double profitMargin = revenue > 0 ? (netProfit / revenue) * 100 : 0;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            Document document = new Document();
+            PdfWriter.getInstance(document, out);
+            document.open();
 
-        return String.format(
-            "<!DOCTYPE html>" +
-            "<html lang='en'><head><meta charset='UTF-8'><title>Profit Report - %s</title>" +
-            "<style>" +
-            "body { font-family: Arial, sans-serif; background: #f4f6f9; display: flex; justify-content: center; padding-top: 40px; }" +
-            ".report { background: white; padding: 35px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 520px; }" +
-            ".header { border-bottom: 2px solid #e2e8f0; padding-bottom: 12px; margin-bottom: 15px; }" +
-            "h1 { margin: 0; color: #1e293b; font-size: 22px; }" +
-            ".meta { color: #64748b; font-size: 13px; margin-top: 5px; }" +
-            ".row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #334155; }" +
-            ".total { display: flex; justify-content: space-between; padding: 15px 0; margin-top: 10px; font-size: 20px; font-weight: bold; color: #16a34a; border-top: 2px solid #cbd5e1; }" +
-            "td { padding: 8px; border-bottom: 1px solid #f1f5f9; }" +
-            ".buttons { display: flex; gap: 10px; margin-top: 25px; }" +
-            "button, a { flex: 1; padding: 12px; text-align: center; border-radius: 6px; font-size: 14px; font-weight: bold; text-decoration: none; cursor: pointer; border: none; }" +
-            ".btn-pdf { background: #2563eb; color: white; }" +
-            ".btn-back { background: #e2e8f0; color: #1e293b; }" +
-            "@media print { .buttons { display: none; } body { background: white; padding: 0; } .report { box-shadow: none; width: 100%%; } }" +
-            "</style></head><body>" +
-            "<div class='report'>" +
-            "<div class='header'><h1>Financial Profit Statement</h1>" +
-            "<div class='meta'><b>Client:</b> %s &nbsp;|&nbsp; <b>Date:</b> %s &nbsp;|&nbsp; <b>Currency:</b> %s</div></div>" +
-            "<div class='row'><span>Total Revenue:</span><b>%s%.2f</b></div>" +
-            "<div class='row'><span>Total Expenses:</span><b>-%s%.2f</b></div>" +
-            "<div class='row'><span>Profit Before Tax:</span><b>%s%.2f</b></div>" +
-            "<div class='row'><span>Estimated Tax (%.1f%%):</span><b>-%s%.2f</b></div>" +
-            "<div class='row'><span>Net Profit Margin:</span><b>%.1f%%</b></div>" +
-            "<div class='total'><span>Net Profit:</span><span>%s%.2f</span></div>" +
-            "%s" +
-            "<div class='buttons'>" +
-            "<button class='btn-pdf' onclick='window.print()'>Save as PDF / Print</button>" +
-            "<a class='btn-back' href='/'>New Calculation</a>" +
-            "</div>" +
-            "</div></body></html>",
-            company, company, LocalDate.now(), currency,
-            symbol, revenue, symbol, expenses, symbol, profitBeforeTax,
-            taxPercent, symbol, taxAmount, profitMargin, symbol, netProfit, extraTable
-        );
+            Font titleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 18);
+            Font boldFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11);
+            Font normalFont = FontFactory.getFont(FontFactory.HELVETICA, 11);
+
+            document.add(new Paragraph("Bulk CSV Profit & Tax Report (PRO)", titleFont));
+            document.add(new Paragraph("Market Region: " + marketLabel, normalFont));
+            document.add(new Paragraph(" "));
+
+            PdfPTable table = new PdfPTable(5);
+            table.setWidthPercentage(100);
+            table.addCell(new Paragraph("Item", boldFont));
+            table.addCell(new Paragraph("Revenue", boldFont));
+            table.addCell(new Paragraph("Cost", boldFont));
+            table.addCell(new Paragraph("Tax", boldFont));
+            table.addCell(new Paragraph("Net Profit", boldFont));
+
+            double totalRev = 0, totalCost = 0, totalTax = 0, totalNet = 0;
+
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                boolean firstLine = true;
+                while ((line = reader.readLine()) != null) {
+                    if (line.trim().isEmpty()) continue;
+                    if (firstLine && line.toLowerCase().contains("revenue")) {
+                        firstLine = false;
+                        continue;
+                    }
+                    firstLine = false;
+                    String[] parts = line.split(",");
+                    if (parts.length >= 3) {
+                        String name = parts[0].trim();
+                        double rev = Double.parseDouble(parts[1].trim());
+                        double cost = Double.parseDouble(parts[2].trim());
+                        double gross = rev - cost;
+                        double tax = gross > 0 ? gross * taxRate : 0;
+                        double net = gross - tax;
+
+                        totalRev += rev;
+                        totalCost += cost;
+                        totalTax += tax;
+                        totalNet += net;
+
+                        table.addCell(new Paragraph(name, normalFont));
+                        table.addCell(new Paragraph(symbol + String.format(Locale.US, "%.2f", rev), normalFont));
+                        table.addCell(new Paragraph(symbol + String.format(Locale.US, "%.2f", cost), normalFont));
+                        table.addCell(new Paragraph(symbol + String.format(Locale.US, "%.2f", tax), normalFont));
+                        table.addCell(new Paragraph(symbol + String.format(Locale.US, "%.2f", net), normalFont));
+                    }
+                }
+            }
+
+            table.addCell(new Paragraph("TOTAL", boldFont));
+            table.addCell(new Paragraph(symbol + String.format(Locale.US, "%.2f", totalRev), boldFont));
+            table.addCell(new Paragraph(symbol + String.format(Locale.US, "%.2f", totalCost), boldFont));
+            table.addCell(new Paragraph(symbol + String.format(Locale.US, "%.2f", totalTax), boldFont));
+            table.addCell(new Paragraph(symbol + String.format(Locale.US, "%.2f", totalNet), boldFont));
+
+            document.add(table);
+            document.close();
+
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=Bulk_Profit_Report.pdf")
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .body(out.toByteArray());
+
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().build();
+        }
     }
 }
