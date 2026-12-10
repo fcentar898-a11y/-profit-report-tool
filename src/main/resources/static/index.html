@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Business Profit & Tax Calculator</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f6f9; display: flex; justify-content: center; gap: 25px; padding: 40px 20px; flex-wrap: wrap; }
+        .card { background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 380px; }
+        h2 { margin-top: 0; color: #1e293b; font-size: 20px; border-bottom: 2px solid #f1f5f9; padding-bottom: 10px; }
+        label { display: block; margin-top: 15px; font-weight: bold; color: #475569; font-size: 14px; }
+        input, select { width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
+        button { width: 100%; margin-top: 22px; padding: 12px; background: #2563eb; color: white; border: none; border-radius: 6px; font-size: 15px; font-weight: bold; cursor: pointer; }
+        button:hover { background: #1d4ed8; }
+        .btn-green { background: #16a34a; }
+        .btn-green:hover { background: #15803d; }
+        .hint { font-size: 12px; color: #64748b; margin-top: 8px; line-height: 1.4; }
+    </style>
+    <script>
+        function updateMarket(selectId, taxId) {
+            const market = document.getElementById(selectId).value;
+            const taxInput = document.getElementById(taxId);
+            if (market === "USD") taxInput.value = 8;
+            if (market === "EUR") taxInput.value = 19;
+            if (market === "GBP") taxInput.value = 20;
+        }
+    </script>
+</head>
+<body>
+    <!-- KARTICA 1: Rucni unos -->
+    <div class="card">
+        <h2>Single Profit Report</h2>
+        <form action="/calculate" method="get">
+            <label>Company / Client Name:</label>
+            <input type="text" name="company" placeholder="e.g. Acme Corp LLC" required>
+
+            <label>Market & Currency:</label>
+            <select id="market1" name="currency" onchange="updateMarket('market1', 'tax1')">
+                <option value="USD">United States (USD $)</option>
+                <option value="EUR">Germany / EU (EUR €)</option>
+                <option value="GBP">United Kingdom (GBP £)</option>
+            </select>
+
+            <label>Total Revenue:</label>
+            <input type="number" step="0.01" name="revenue" value="5000" required>
+
+            <label>Total Expenses:</label>
+            <input type="number" step="0.01" name="expenses" value="1200" required>
+
+            <label>Tax Rate (%):</label>
+            <input type="number" step="0.1" id="tax1" name="taxPercent" value="8" required>
+
+            <button type="submit">Generate Report</button>
+        </form>
+    </div>
+
+    <!-- KARTICA 2: Masovna obrada CSV fajla -->
+    <div class="card">
+        <h2>Bulk CSV File Processor</h2>
+        <form action="/upload-csv" method="post" enctype="multipart/form-data">
+            <label>Company / Store Name:</label>
+            <input type="text" name="company" placeholder="e.g. Berlin E-Commerce GmbH" required>
+
+            <label>Market & Currency:</label>
+            <select id="market2" name="currency" onchange="updateMarket('market2', 'tax2')">
+                <option value="USD">United States (USD $)</option>
+                <option value="EUR" selected>Germany / EU (EUR €)</option>
+                <option value="GBP">United Kingdom (GBP £)</option>
+            </select>
+
+            <label>Tax Rate (%):</label>
+            <input type="number" step="0.1" id="tax2" name="taxPercent" value="19" required>
+
+            <label>Upload Sales CSV File:</label>
+            <input type="file" name="file" accept=".csv" required>
+            <div class="hint">Format: <b>Item, Revenue, Expenses</b><br><a href="/sample-csv">Download sample CSV file to test</a></div>
+
+            <button type="submit" class="btn-green">Process CSV & Generate Report</button>
+        </form>
+    </div>
+</body>
+</html>
